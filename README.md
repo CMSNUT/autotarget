@@ -1,6 +1,3 @@
-可以，下面就是纯 Markdown 模式的 README，直接覆盖 `README.md`。
-
-```
 # autotarget
 
 `autotarget` 是一个化合物靶点自动预测工具包，通过浏览器自动化调用 PharmMapper 和 SwissTargetPrediction，支持批量提交、任务记录、结果下载和断点续跑。
