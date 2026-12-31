@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "autotarget"
+version = "0.1.0"
+description = "Automated compound target prediction package"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+    { name = "Donghui Xia", email = "dhxia@snut.edu.cn" }
+]
+keywords = [
+    "target prediction",
+    "pharmmapper",
+    "swisstargetprediction",
+    "drug discovery",
+    "cheminformatics"
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Operating System :: Microsoft :: Windows",
+    "License :: OSI Approved :: MIT License",
+    "Intended Audience :: Science/Research"
+]
+dependencies = [
+    "pandas>=2.0",
+    "selenium>=4.15",
+    "openpyxl>=3.1"
+]
+
+[project.optional-dependencies]
+dev = [
+    "build>=1.0",
+    "twine>=5.0",
+    "pytest>=8.0"
+]
+
+[project.urls]
+Homepage = "https://github.com/CMSNUT/autotarget"
+Repository = "https://github.com/CMSNUT/autotarget"
+Issues = "https://github.com/CMSNUT/autotarget/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+autotarget = ["py.typed"]

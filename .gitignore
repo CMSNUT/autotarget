@@ -18,13 +18,14 @@ venv/
 .vscode/
 .idea/
 
-# Data and outputs
-data/
-*.csv
-*.xlsx
-*.sdf
-*.png
-*.log
-
 # Configuration
 config.json
+
+# 运行结果
+examples/output/
+output/
+*.log
+
+# 临时文件
+*.tmp
+*.bak
