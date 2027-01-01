@@ -1,30 +1,44 @@
-"""
-PharmMapper 提交、等待 10 分钟、下载示例。
-"""
+"""Submit SDF files to PharmMapper and download results."""
+
+from __future__ import annotations
 
 from pathlib import Path
 
-from autotarget import AutoTargetConfig, PharmMapperPredictor
+from autotarget.cid import fetch_sdf_from_cid_file
+from autotarget.pharm import PharmMapperClient
 
-BASE_DIR = Path(__file__).resolve().parent
-SDF_DIR = BASE_DIR / "data" / "sdfs"
-OUTPUT_DIR = BASE_DIR / "output" / "pharm"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+CID_FILE = PROJECT_ROOT / "examples" / "data" / "cids.txt"
+SDF_DIR = PROJECT_ROOT / "examples" / "data" / "sdfs"
+RESULT_DIR = PROJECT_ROOT / "examples" / "data" / "results" / "pharm"
+JOB_CSV = RESULT_DIR / "pharmmapper_job_ids.csv"
+EMAIL = "your_email@example.com"
 
-config = AutoTargetConfig(
-    sdf_dir=SDF_DIR,
-    output_dir=OUTPUT_DIR,
-    email="302360211@qq.com",
-    batch_size=10,
-    batch_sleep=120,
-    download_sleep=60,
-    fixed_wait_seconds=10 * 60,
-    headless=False,
-)
 
-pharm = PharmMapperPredictor(config)
+def main() -> None:
+    RESULT_DIR.mkdir(parents=True, exist_ok=True)
 
-# 提交完成后固定等待 10 分钟，然后下载
-pharm.run(
-    wait_seconds=10 * 60,
-    download_after_wait=True,
-)
+    sdf_files = fetch_sdf_from_cid_file(
+        cid_file=CID_FILE,
+        sdf_dir=SDF_DIR,
+        timeout=60,
+    )
+
+    client = PharmMapperClient(
+        download_dir=RESULT_DIR,
+        job_csv=JOB_CSV,
+        email=EMAIL,
+        description="autotarget PharmMapper prediction",
+        wait_seconds=10 * 60,
+        download_after_wait=True,
+        headless=False,
+        timeout=30,
+    )
+
+    result_files = client.run(sdf_files)
+    for result_file in result_files:
+        print(result_file)
+
+
+if __name__ == "__main__":
+    main()

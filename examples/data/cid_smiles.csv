@@ -1,0 +1,4 @@
+cid,name,smiles,smiles_type,status,error
+6850,ethanol,CCO,CanonicalSMILES,success,
+241,benzene,c1ccccc1,CanonicalSMILES,success,
+1000,caffeine,CN1C=NC2=C1C(=O)N(C(=O)N2C)C,CanonicalSMILES,success,

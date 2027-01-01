@@ -1,31 +1,14 @@
-# Python
 __pycache__/
 *.py[cod]
 *.egg-info/
+.eggs/
 build/
 dist/
-.eggs/
-
-# Virtual environments
 .venv/
-env/
 venv/
-
-# Jupyter
-.ipynb_checkpoints/
-
-# IDE
-.vscode/
-.idea/
-
-# Configuration
-config.json
-
-# 运行结果
-examples/output/
-output/
-*.log
-
-# 临时文件
-*.tmp
-*.bak
+.env
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+examples/data/results/
+examples/data/sdfs/*.sdf

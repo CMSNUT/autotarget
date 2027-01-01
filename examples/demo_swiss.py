@@ -1,33 +1,45 @@
-"""
-SwissTargetPrediction 批量预测示例。
-
-运行：
-
-    conda activate autotarget
-    python examples/demo_swiss.py
-"""
+"""Submit SMILES records to SwissTargetPrediction and download results."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from autotarget import AutoTargetConfig, SwissTargetPredictor
+from autotarget.cid import fetch_smiles_from_cid_file
+from autotarget.swiss import SwissClient
 
-BASE_DIR = Path(__file__).resolve().parent
-SMILES_FILE = BASE_DIR / "data" / "smiles.txt"
-OUTPUT_DIR = BASE_DIR / "output" / "swiss"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+CID_FILE = PROJECT_ROOT / "examples" / "data" / "cids.txt"
+SMILES_FILE = PROJECT_ROOT / "examples" / "data" / "cid_smiles.csv"
+RESULT_DIR = PROJECT_ROOT / "examples" / "data" / "results" / "swiss"
+JOB_CSV = RESULT_DIR / "swiss_job_ids.csv"
 
-config = AutoTargetConfig(
-    output_dir=OUTPUT_DIR,
-    email="your.email@example.com",
-    headless=False,
-)
 
-swiss = SwissTargetPredictor(config)
+def main() -> None:
+    RESULT_DIR.mkdir(parents=True, exist_ok=True)
 
-success = swiss.predict_from_smiles_file(SMILES_FILE)
+    smiles_df = fetch_smiles_from_cid_file(
+        cid_file=CID_FILE,
+        smiles_file=SMILES_FILE,
+        timeout=60,
+    )
 
-if success:
-    print("Swiss 预测流程完成。")
-else:
-    print("Swiss 预测未成功完成。")
+    client = SwissClient(
+        download_dir=RESULT_DIR,
+        job_csv=JOB_CSV,
+        organism="Homo sapiens",
+        wait_seconds=10 * 60,
+        download_after_wait=True,
+        headless=False,
+        timeout=30,
+    )
+
+    result_files = client.run(
+        smiles_df.to_dict(orient="records"),
+        smiles_file=SMILES_FILE,
+    )
+    for result_file in result_files:
+        print(result_file)
+
+
+if __name__ == "__main__":
+    main()

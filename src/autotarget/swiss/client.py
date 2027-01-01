@@ -1,138 +1,171 @@
+"""High-level SwissTargetPrediction workflow."""
+
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
-from ..browser import create_edge_driver, safe_quit
-from ..config import AutoTargetConfig
-from ..utils import ensure_dir, safe_filename
+import pandas as pd
+
+from .download import SwissDownloader
+from .records import SwissRecordManager
+from .submission import SwissSubmission
 
 
-class SwissTargetPredictor:
-    """SwissTargetPrediction 自动预测器。"""
+class SwissClient:
+    """Coordinate Swiss submission, record keeping and result download."""
 
     def __init__(
         self,
-        config: AutoTargetConfig | None = None,
-        **kwargs: Any,
+        download_dir: str | Path,
+        job_csv: str | Path,
+        *,
+        organism: str = "Homo sapiens",
+        wait_seconds: int = 10 * 60,
+        download_after_wait: bool = True,
+        headless: bool = False,
+        timeout: int = 30,
+        browser: str = "chrome",
     ) -> None:
-        self.config = config or AutoTargetConfig(**kwargs)
+        self.download_dir = Path(download_dir)
+        self.download_dir.mkdir(parents=True, exist_ok=True)
+        self.job_csv = Path(job_csv)
+        self.organism = organism
+        self.wait_seconds = wait_seconds
+        self.download_after_wait = download_after_wait
+        self.headless = headless
+        self.timeout = timeout
+        self.browser = browser.lower()
+        self.records = SwissRecordManager(self.job_csv)
 
-        if not self.config.output_dir:
-            raise ValueError("output_dir 不能为空。")
-
-        self.output_dir = ensure_dir(self.config.output_dir)
-        self.download_dir = ensure_dir(self.output_dir / "downloads")
-
-    def read_smiles_file(
-        self,
-        smiles_file: str | Path,
-    ) -> list[tuple[str, str]]:
-        """
-        读取 SMILES 文件。
-
-        支持：
-        1. 每行只有 SMILES。
-        2. 每行使用逗号分隔：名称,SMILES。
-        """
-        path = Path(smiles_file)
-
-        if not path.exists():
-            raise FileNotFoundError(f"SMILES 文件不存在：{path}")
-
-        records: list[tuple[str, str]] = []
-
-        with path.open("r", encoding="utf-8-sig") as f:
-            for line_number, raw_line in enumerate(f, start=1):
-                line = raw_line.strip()
-
-                if not line or line.startswith("#"):
-                    continue
-
-                if "," in line:
-                    name, smiles = line.split(",", 1)
-                    name = name.strip()
-                    smiles = smiles.strip()
-                else:
-                    name = f"compound_{line_number:04d}"
-                    smiles = line
-
-                if smiles:
-                    records.append((name, smiles))
-
-        return records
-
-    def _submit_single_smiles(
-        self,
-        driver,
-        name: str,
-        smiles: str,
-    ) -> bool:
-        """
-        提交单个 SMILES 到 SwissTargetPrediction。
-
-        请根据 SwissTargetPrediction 当前网页实际元素实现：
-        1. 打开页面。
-        2. 输入 SMILES。
-        3. 选择物种。
-        4. 点击提交。
-        5. 等待结果页面。
-        6. 下载或保存结果。
-        """
-        raise NotImplementedError(
-            "请在 SwissTargetPredictor._submit_single_smiles() 中填入网页操作。"
-        )
-
-    def predict(
-        self,
-        smiles: str,
-        name: str = "compound",
-    ) -> bool:
-        """预测单个 SMILES。"""
-        driver = None
-
+    def _create_driver(self):
         try:
-            driver = create_edge_driver(
-                download_dir=self.download_dir,
-                headless=self.config.headless,
-                page_timeout=self.config.page_timeout,
-                implicit_wait=self.config.implicit_wait,
-                driver_path=self.config.edge_driver_path,
-                binary_path=self.config.edge_binary_path,
+            from selenium import webdriver
+            from selenium.webdriver.chrome.options import Options as ChromeOptions
+            from selenium.webdriver.edge.options import Options as EdgeOptions
+        except ImportError as exc:
+            raise ImportError(
+                "SwissTargetPrediction automation requires selenium. Install it "
+                "with `python -m pip install selenium`."
+            ) from exc
+
+        download_path = str(self.download_dir.resolve())
+        if self.browser == "edge":
+            options = EdgeOptions()
+            if self.headless:
+                options.add_argument("--headless=new")
+            options.add_argument("--disable-gpu")
+            options.add_argument("--no-sandbox")
+            options.add_argument("--disable-dev-shm-usage")
+            options.add_experimental_option(
+                "prefs",
+                {
+                    "download.default_directory": download_path,
+                    "download.prompt_for_download": False,
+                    "download.directory_upgrade": True,
+                    "safebrowsing.enabled": True,
+                },
             )
+            return webdriver.Edge(options=options)
 
-            return self._submit_single_smiles(
-                driver=driver,
-                name=name,
-                smiles=smiles,
-            )
+        options = ChromeOptions()
+        if self.headless:
+            options.add_argument("--headless=new")
+        options.add_argument("--disable-gpu")
+        options.add_argument("--no-sandbox")
+        options.add_argument("--disable-dev-shm-usage")
+        options.add_experimental_option(
+            "prefs",
+            {
+                "download.default_directory": download_path,
+                "download.prompt_for_download": False,
+                "download.directory_upgrade": True,
+                "safebrowsing.enabled": True,
+            },
+        )
+        return webdriver.Chrome(options=options)
 
-        finally:
-            safe_quit(driver)
+    @staticmethod
+    def _record_values(record: dict[str, Any]) -> tuple[str, str, str]:
+        cid = str(record.get("cid", "")).strip()
+        name = str(record.get("name", "") or f"CID_{cid}").strip()
+        smiles = str(record.get("smiles", "")).strip()
+        if not cid:
+            raise ValueError("Swiss record is missing cid")
+        if not smiles:
+            raise ValueError(f"Swiss record {cid} is missing smiles")
+        return cid, name, smiles
 
-    def predict_from_smiles_file(
+    def run(
         self,
-        smiles_file: str | Path,
-    ) -> bool:
-        """批量读取并预测 SMILES 文件中的化合物。"""
-        records = self.read_smiles_file(smiles_file)
-
+        records: Sequence[dict[str, Any]],
+        *,
+        smiles_file: str | Path | None = None,
+    ) -> list[Path]:
+        """Submit SMILES records and optionally download results."""
         if not records:
-            raise ValueError(f"SMILES 文件中没有有效记录：{smiles_file}")
+            raise ValueError("No Swiss records were provided")
 
-        success_count = 0
+        driver = self._create_driver()
+        result_files: list[Path] = []
+        try:
+            submission = SwissSubmission(driver, timeout=self.timeout)
+            downloader = SwissDownloader(
+                driver, self.download_dir, timeout=self.timeout
+            )
 
-        for name, smiles in records:
-            print(f"正在预测：{name}，SMILES：{smiles}")
-
-            try:
-                if self.predict(smiles=smiles, name=name):
-                    success_count += 1
-                    print(f"预测成功：{name}")
+            for record in records:
+                cid, name, smiles = self._record_values(record)
+                existing = self.records.existing_job(cid)
+                job_id = ""
+                if existing and existing.get("job_id"):
+                    job_id = str(existing["job_id"])
+                    self.records.upsert(
+                        cid,
+                        name=name,
+                        smiles=smiles,
+                        job_id=job_id,
+                        status="submitted",
+                    )
                 else:
-                    print(f"预测失败：{name}")
+                    job_id = submission.submit(smiles, organism=self.organism)
+                    self.records.upsert(
+                        cid,
+                        name=name,
+                        smiles=smiles,
+                        job_id=job_id,
+                        status="submitted",
+                    )
 
-            except Exception as exc:
-                print(f"预测异常：{name}，原因：{exc}")
+                result_file = self.download_dir / f"{cid}_{name}.csv"
+                if self.download_after_wait:
+                    result_file = downloader.download(
+                        job_id,
+                        cid,
+                        name,
+                        wait_seconds=self.wait_seconds,
+                        organism=self.organism,
+                    )
+                    self.records.upsert(
+                        cid,
+                        name=name,
+                        smiles=smiles,
+                        job_id=job_id,
+                        status="completed",
+                        result_file=result_file,
+                    )
+                else:
+                    self.records.upsert(
+                        cid,
+                        name=name,
+                        smiles=smiles,
+                        job_id=job_id,
+                        status="submitted",
+                    )
 
-        return success_count > 0
+                if result_file.exists():
+                    result_files.append(result_file)
+        finally:
+            driver.quit()
+
+        return result_files

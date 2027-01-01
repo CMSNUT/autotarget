@@ -1,13 +1,7 @@
-"""autotarget: automated compound target prediction package."""
+"""autotarget: CID structure retrieval and target prediction automation."""
 
-from .config import AutoTargetConfig
-from .pharm.client import PharmMapperPredictor
-from .swiss.client import SwissTargetPredictor
-
-__all__ = [
-    "AutoTargetConfig",
-    "PharmMapperPredictor",
-    "SwissTargetPredictor",
-]
+from __future__ import annotations
 
 __version__ = "0.1.0"
+
+__all__ = ["__version__"]

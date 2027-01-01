@@ -1,0 +1,4 @@
+# 每行一个 CID；支持 CID,名称、制表符或分号分隔
+6850,ethanol
+241,benzene
+1000,caffeine
