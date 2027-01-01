@@ -78,10 +78,35 @@ class SwissClient:
 
         if self.browser == "edge":
             options = configure(EdgeOptions())
-            return webdriver.Edge(options=options)
+            driver = webdriver.Edge(options=options)
+        else:
+            options = configure(ChromeOptions())
+            driver = webdriver.Chrome(options=options)
 
-        options = configure(ChromeOptions())
-        return webdriver.Chrome(options=options)
+        # SwissTargetPrediction sends anonymous usage statistics to Plausible.
+        # Blocking this request avoids noisy connection errors and prevents the
+        # analytics endpoint from delaying page interaction.
+        try:
+            driver.execute_cdp_cmd(
+                "Network.enable",
+                {},
+            )
+            driver.execute_cdp_cmd(
+                "Network.setBlockedURLs",
+                {
+                    "urls": [
+                        "*plausible.io/api/event*",
+                        "*plausible.io/js/*",
+                        "*plausible.io*",
+                    ]
+                },
+            )
+        except Exception:
+            # Older WebDriver versions may not expose CDP commands. The page
+            # itself should still continue after the failed analytics request.
+            pass
+
+        return driver
 
     @staticmethod
     def _record_values(record: dict[str, Any]) -> tuple[str, str, str]:
