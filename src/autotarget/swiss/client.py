@@ -50,13 +50,21 @@ class SwissClient:
             ) from exc
 
         download_path = str(self.download_dir.resolve())
-        if self.browser == "edge":
-            options = EdgeOptions()
+
+        # The Swiss page contains asynchronous scripts and embedded resources.
+        # Eager loading prevents Selenium from waiting for every request before
+        # the SMILES form becomes interactive.
+        def configure(options):
+            options.page_load_strategy = "eager"
             if self.headless:
                 options.add_argument("--headless=new")
             options.add_argument("--disable-gpu")
             options.add_argument("--no-sandbox")
             options.add_argument("--disable-dev-shm-usage")
+            options.add_argument("--disable-extensions")
+            options.add_argument("--disable-background-networking")
+            options.add_argument("--disable-sync")
+            options.add_argument("--no-first-run")
             options.add_experimental_option(
                 "prefs",
                 {
@@ -66,23 +74,13 @@ class SwissClient:
                     "safebrowsing.enabled": True,
                 },
             )
+            return options
+
+        if self.browser == "edge":
+            options = configure(EdgeOptions())
             return webdriver.Edge(options=options)
 
-        options = ChromeOptions()
-        if self.headless:
-            options.add_argument("--headless=new")
-        options.add_argument("--disable-gpu")
-        options.add_argument("--no-sandbox")
-        options.add_argument("--disable-dev-shm-usage")
-        options.add_experimental_option(
-            "prefs",
-            {
-                "download.default_directory": download_path,
-                "download.prompt_for_download": False,
-                "download.directory_upgrade": True,
-                "safebrowsing.enabled": True,
-            },
-        )
+        options = configure(ChromeOptions())
         return webdriver.Chrome(options=options)
 
     @staticmethod

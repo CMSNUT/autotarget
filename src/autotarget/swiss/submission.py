@@ -16,6 +16,7 @@ except ImportError:
     By = EC = WebDriverWait = None
 
 SWISS_URL = "https://www.swisstargetprediction.ch/"
+PAGE_LOAD_TIMEOUT = 45
 
 
 class SwissSubmission:
@@ -27,6 +28,33 @@ class SwissSubmission:
 
     def _wait(self, condition, timeout: int | None = None):
         return WebDriverWait(self.driver, timeout or self.timeout).until(condition)
+
+    def _open_page(self) -> None:
+        """Open Swiss without waiting for every external resource.
+
+        The page can keep a tracking, statistics, or Ketcher resource pending.
+        Selenium's default ``normal`` page-load strategy therefore may time
+        out even though the SMILES form is already available.
+        """
+        try:
+            self.driver.set_page_load_timeout(PAGE_LOAD_TIMEOUT)
+        except Exception:
+            pass
+
+        try:
+            self.driver.get(SWISS_URL)
+        except TimeoutException:
+            # A pending resource does not necessarily prevent interaction.
+            # Stop loading and wait for the form element explicitly.
+            try:
+                self.driver.execute_script("window.stop();")
+            except Exception:
+                pass
+
+        self._wait(
+            EC.presence_of_element_located((By.ID, "smilesBox")),
+            timeout=PAGE_LOAD_TIMEOUT,
+        )
 
     @staticmethod
     def _extract_job_id(url: str, page_source: str = "") -> str:
@@ -197,8 +225,7 @@ class SwissSubmission:
         if not smiles or not smiles.strip():
             raise ValueError("SMILES is empty")
 
-        self.driver.get(SWISS_URL)
-        self._wait(EC.presence_of_element_located((By.ID, "smilesBox")))
+        self._open_page()
 
         self._select_organism(organism)
         self._set_smiles(smiles)
