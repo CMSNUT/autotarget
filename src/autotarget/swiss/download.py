@@ -182,7 +182,8 @@ class SwissDownloader:
         else:
             # Fallback: parse the table directly when CSV export is absent.
             df = parse_swiss_table(self.driver)
-            downloaded = self.download_dir / f"{safe_filename(cid)}_parsed.csv"
+            # downloaded = self.download_dir / f"{safe_filename(cid)}_parsed.csv"
+            downloaded = self.download_dir / f"{safe_filename(cid)}.csv"
             save_swiss_results(df, downloaded)
 
         stem = safe_filename(f"{cid}_{name}")

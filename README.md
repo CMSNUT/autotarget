@@ -231,7 +231,7 @@ CID 文件默认每行一条记录。
 ```text
 6850
 6850,ethanol
-6850	ethanol
+6850    ethanol
 6850;ethanol
 ```
 
@@ -271,8 +271,6 @@ autotarget pharm --help
 autotarget swiss --help
 ```
 
----
-
 ### 6.3 读取 CID 文件
 
 ```bash
@@ -289,8 +287,6 @@ autotarget cid \
  2. CID=241       name=benzene
  3. CID=1000      name=caffeine
 ```
-
----
 
 ### 6.4 获取 SMILES
 
@@ -309,10 +305,10 @@ autotarget smiles \
 生成的 CSV 默认字段为：
 
 ```text
-cid,name,smiles
+cid,name,smiles,smiles_type,status,error
 ```
 
----
+程序会跳过已经成功获取的 CID，并合并旧结果。
 
 ### 6.5 获取 SDF
 
@@ -337,8 +333,6 @@ examples/data/sdfs/6850.sdf
 ```
 
 则该 CID 会被跳过，不会重复下载。
-
----
 
 ### 6.6 提交 PharmMapper
 
@@ -378,13 +372,12 @@ autotarget pharm \
 - 默认等待结束后下载结果。
 - 使用 `--no-download` 时只提交，不下载。
 - 使用 `--headless` 时不显示浏览器窗口。
+- PharmMapper 结果页使用 `https://www.lilab-ecust.cn/pharmmapper/results/{job_id}.html`。
 - 结果文件按照 SDF 文件名重命名，例如：
 
 ```text
 6850.sdf → 6850.csv
 ```
-
----
 
 ### 6.7 提交 SwissTargetPrediction
 
@@ -445,8 +438,6 @@ for cid, name in records:
 list[tuple[str, str]]
 ```
 
----
-
 ### 7.2 获取 SMILES
 
 ```python
@@ -462,8 +453,6 @@ smiles_df = fetch_smiles_from_cid_file(
 
 print(smiles_df)
 ```
-
----
 
 ### 7.3 获取 SDF
 
@@ -483,8 +472,6 @@ for sdf_file in sdf_files:
 ```
 
 已存在的 `{cid}.sdf` 会自动跳过。
-
----
 
 ### 7.4 PharmMapper
 
@@ -538,8 +525,6 @@ list[Path]
 ```
 
 不会出现 `list[Path]` 与 `list[str | Path]` 的不变性类型错误。
-
----
 
 ### 7.5 SwissTargetPrediction
 
@@ -723,8 +708,6 @@ def read_cid_file(
 
 读取 CID 文件并返回 `(cid, name)` 列表。
 
----
-
 ### 12.2 `PubChemClient`
 
 ```python
@@ -751,8 +734,6 @@ def download_sdf(
     ...
 ```
 
----
-
 ### 12.3 `fetch_smiles_from_cid_file`
 
 ```python
@@ -766,8 +747,6 @@ def fetch_smiles_from_cid_file(
 
 返回包含 `cid`、`name`、`smiles` 的 DataFrame。
 
----
-
 ### 12.4 `fetch_sdf_from_cid_file`
 
 ```python
@@ -780,8 +759,6 @@ def fetch_sdf_from_cid_file(
 ```
 
 返回本次处理的 SDF 文件路径列表。已存在的 `{cid}.sdf` 会跳过。
-
----
 
 ### 12.5 `PharmMapperClient`
 
@@ -807,8 +784,6 @@ class PharmMapperClient:
     ) -> list[Path]:
         ...
 ```
-
----
 
 ### 12.6 `SwissClient`
 
@@ -878,6 +853,12 @@ wait_seconds=10 * 60
 --wait-seconds 600
 ```
 
+PharmMapper 结果页地址为：
+
+```text
+https://www.lilab-ecust.cn/pharmmapper/results/{job_id}.html
+```
+
 ### 13.5 浏览器无法启动
 
 请检查：
@@ -885,13 +866,9 @@ wait_seconds=10 * 60
 - Chrome 或 Edge 是否已安装。
 - WebDriver 版本是否与浏览器匹配。
 - 是否允许程序启动浏览器。
-- 可先使用非无头模式运行：
+- 可先使用非无头模式运行。
 
-```bash
---headless
-```
-
-不传该参数即可显示浏览器窗口。
+不传 `--headless` 即可显示浏览器窗口。
 
 ### 13.6 网页选择器失效
 

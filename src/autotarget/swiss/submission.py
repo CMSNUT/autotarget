@@ -45,6 +45,154 @@ class SwissSubmission:
             return match.group(1)
         return ""
 
+    def _select_organism(self, organism: str) -> None:
+        """Select the Swiss organism radio button.
+
+        Swiss uses underscores in values, for example ``Homo_sapiens``.
+        """
+        organism_radio = self.driver.find_elements(
+            By.CSS_SELECTOR, "input[name='organism']"
+        )
+        wanted = organism.strip().lower().replace(" ", "_")
+
+        selected = False
+        for radio in organism_radio:
+            value = (radio.get_attribute("value") or "").strip().lower()
+            if value == wanted or wanted in value or value in wanted:
+                self.driver.execute_script(
+                    """
+                    const radio = arguments[0];
+                    radio.checked = true;
+                    radio.dispatchEvent(new Event('change', {bubbles: true}));
+                    radio.dispatchEvent(new Event('click', {bubbles: true}));
+                    """,
+                    radio,
+                )
+                selected = True
+                break
+
+        if not selected and organism_radio:
+            self.driver.execute_script(
+                "arguments[0].checked = true;"
+                "arguments[0].dispatchEvent(new Event('change', {bubbles: true}));",
+                organism_radio[0],
+            )
+
+    def _set_smiles(self, smiles: str) -> None:
+        """Set SMILES and trigger the page's validation logic.
+
+        The Swiss page enables ``#submitButton`` in ``checkForm()`` after an
+        ``input`` event.  Ketcher may also consume the input asynchronously, so
+        the page function is called explicitly after dispatching events.
+        """
+        smiles_box = self._wait(
+            EC.presence_of_element_located((By.ID, "smilesBox"))
+        )
+
+        # A real keyboard input is important because the page binds an input
+        # listener to the text field and may synchronize Ketcher.
+        smiles_box.clear()
+        smiles_box.send_keys(smiles)
+
+        self.driver.execute_script(
+            """
+            const el = document.getElementById('smilesBox');
+            el.value = arguments[0];
+            el.dispatchEvent(new Event('input', {bubbles: true}));
+            el.dispatchEvent(new Event('change', {bubbles: true}));
+            el.dispatchEvent(new Event('keyup', {bubbles: true}));
+            if (typeof checkForm === 'function') {
+                checkForm();
+            }
+            """,
+            smiles,
+        )
+
+        # Ketcher's asynchronous SMILES parsing can briefly overwrite or delay
+        # validation.  Re-check the button state for a short period.
+        deadline = time.time() + min(self.timeout, 15)
+        while time.time() < deadline:
+            enabled = self.driver.execute_script(
+                """
+                const el = document.getElementById('smilesBox');
+                const btn = document.getElementById('submitButton');
+                if (!el || !btn) return false;
+                if (el.value !== arguments[0]) {
+                    el.value = arguments[0];
+                    el.dispatchEvent(new Event('input', {bubbles: true}));
+                }
+                if (typeof checkForm === 'function') checkForm();
+                return !btn.disabled && el.value.trim().length > 0;
+                """,
+                smiles,
+            )
+            if enabled:
+                return
+            time.sleep(0.5)
+
+        # Do not silently continue with an empty or disabled field.
+        state = self.driver.execute_script(
+            """
+            const el = document.getElementById('smilesBox');
+            const btn = document.getElementById('submitButton');
+            return {
+                value: el ? el.value : null,
+                disabled: btn ? btn.disabled : null,
+                hasCheckForm: typeof checkForm === 'function',
+                url: window.location.href
+            };
+            """
+        )
+        raise TimeoutException(
+            "SwissTargetPrediction did not enable the submit button. "
+            f"Page state: {state}"
+        )
+
+    def _submit_form(self) -> None:
+        """Submit using the page's own form handler, with a safe fallback."""
+        try:
+            self._wait(
+                EC.element_to_be_clickable((By.ID, "submitButton")),
+                timeout=5,
+            )
+            self.driver.execute_script(
+                """
+                const btn = document.getElementById('submitButton');
+                if (btn && !btn.disabled) {
+                    btn.click();
+                    return true;
+                }
+                return false;
+                """
+            )
+            return
+        except TimeoutException:
+            pass
+
+        # The page's formSubmit() sets ioi=2 and calls myForm.submit().
+        # This fallback is useful if the button remains covered or its click
+        # handler is intercepted by browser automation.
+        submitted = self.driver.execute_script(
+            """
+            const form = document.getElementById('myForm') || document.forms[0];
+            const smiles = document.getElementById('smilesBox');
+            if (!form || !smiles || !smiles.value.trim()) return false;
+            const ioi = form.querySelector('input[name="ioi"]');
+            if (ioi) ioi.value = '2';
+            if (typeof formSubmit === 'function') {
+                formSubmit();
+            } else {
+                form.submit();
+            }
+            return true;
+            """
+        )
+        if not submitted:
+            raise TimeoutException(
+                "SwissTargetPrediction form could not be submitted; "
+                "the SMILES field or form was not found."
+            )
+
     def submit(self, smiles: str, organism: str = "Homo sapiens") -> str:
         if not smiles or not smiles.strip():
             raise ValueError("SMILES is empty")
@@ -52,44 +200,9 @@ class SwissSubmission:
         self.driver.get(SWISS_URL)
         self._wait(EC.presence_of_element_located((By.ID, "smilesBox")))
 
-        smiles_box = self.driver.find_element(By.ID, "smilesBox")
-        smiles_box.clear()
-        smiles_box.send_keys(smiles)
-
-        # Ketcher/JavaScript listeners may not react to plain send_keys.
-        self.driver.execute_script(
-            """
-            const el = document.getElementById('smilesBox');
-            el.value = arguments[0];
-            el.dispatchEvent(new Event('input', {bubbles: true}));
-            el.dispatchEvent(new Event('change', {bubbles: true}));
-            """,
-            smiles,
-        )
-
-        organism_radio = self.driver.find_elements(
-            By.CSS_SELECTOR, "input[name='organism']"
-        )
-        selected = False
-        for radio in organism_radio:
-            value = (radio.get_attribute("value") or "").strip()
-            if value.lower() == organism.lower() or organism.lower() in value.lower():
-                self.driver.execute_script(
-                    "arguments[0].checked=true;"
-                    "arguments[0].dispatchEvent(new Event('change',{bubbles:true}));",
-                    radio,
-                )
-                selected = True
-                break
-        if not selected and organism_radio:
-            self.driver.execute_script(
-                "arguments[0].checked=true;", organism_radio[0]
-            )
-
-        submit = self._wait(
-            EC.element_to_be_clickable((By.ID, "submitButton"))
-        )
-        submit.click()
+        self._select_organism(organism)
+        self._set_smiles(smiles)
+        self._submit_form()
 
         deadline = time.time() + self.timeout
         while time.time() < deadline:
