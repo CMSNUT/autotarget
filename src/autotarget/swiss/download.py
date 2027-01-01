@@ -186,7 +186,8 @@ class SwissDownloader:
             downloaded = self.download_dir / f"{safe_filename(cid)}.csv"
             save_swiss_results(df, downloaded)
 
-        stem = safe_filename(f"{cid}_{name}")
+        # stem = safe_filename(f"{cid}_{name}")
+        stem = safe_filename(f"{cid}")
         target = self.download_dir / f"{stem}.csv"
         if downloaded.resolve() != target.resolve():
             if target.exists():
